@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Card Stack (Dual Theme)</title>
+    <!-- 타자기 느낌의 Courier Prime 폰트 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ====================================================
+           [다크 / 화이트(라이트) 모드] CSS 테마 변수 
+           ==================================================== */
+        :root {
+            /* 기본 세팅: 화사하고 밝은 핑크 하트 모드 (화이트 배경) */
+            --text-color: #333333; /* 밝은 배경에 맞추어 다크 그레이 텍스트 */
+            --card-border: transparent;
+            /* 밝은 바탕에 어울리게 핑크 그림자 농도 조절 */
+            --card-shadow: 0 10px 30px rgba(255, 120, 180, 0.15), 0 3px 10px rgba(255, 120, 180, 0.1);
+            --card-hover-spread: 0 20px 45px rgba(255, 120, 180, 0.25), 0 8px 20px rgba(255, 120, 180, 0.15);
+            --card-pop-shadow: 0 40px 70px rgba(255, 120, 180, 0.35), 0 15px 30px rgba(255, 120, 180, 0.2);
+            --logo-drop-shadow: drop-shadow(0 2px 8px rgba(255, 105, 180, 0.2));
+            --text-hover-color: #FF1493;
+            --text-hover-shadow: 0 4px 20px rgba(255, 20, 147, 0.3);
+            /* 검정색 버튼 */
+            --dot-color: #111111;
+            /* 작은 어두운 후광 */
+            --dot-glow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        body.dark-mode {
+            /* 다크 모드 전환 시 덮어쓰기! */
+            --text-color: #ffffff;
+            --card-border: transparent;
+            --card-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 1px 4px rgba(0,0,0,0.5); 
+            --card-hover-spread: 0 20px 45px rgba(0,0,0,0.9), 0 2px 8px rgba(0,0,0,0.6);
+            --card-pop-shadow: 0 40px 70px rgba(255,255,255,0.1), 0 10px 20px rgba(0,0,0,0.9);
+            --logo-drop-shadow: drop-shadow(0 2px 8px rgba(255,255,255,0.2));
+            --text-hover-color: #ff9eb5; 
+            --text-hover-shadow: 0 4px 15px rgba(255,20,147,0.8);
+            /* 하얀색 버튼 (다크모드 상태일 때 보여지는 점) */
+            --dot-color: #ffffff;
+            --dot-glow: 0 0 15px rgba(255,255,255,0.6); 
+        }
+
+        /* 1. 기본 베이스 = 밀크 핑크 (하트 터널 배경 바탕) */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: #ffdce3; 
+            color: var(--text-color);
+            transition: color 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); 
+            font-family: 'Courier Prime', monospace;
+            overflow-x: hidden;
+            overflow-y: auto; /* 세로 스크롤 가능하게 복구 */
+        }
+
+        /* 중앙 하트 밈 파동 애니메이션 배경 */
+        #heart-tunnel {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 0;
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        
+        .tunnel-heart {
+            position: absolute;
+            width: 200px; height: 200px;
+            margin-top: 15vh; /* 화면 중앙 기준에서 15% 아래로 빔 전체를 밀어 내림 */
+            opacity: 0;
+            transform: scale(0);
+            transform-origin: 50% 50%; /* 하트 확장은 대칭으로 안정적이게 원복 */
+            filter: blur(6px); /* 부모 컴포지팅 부하를 줄이기 위해 개별 요소에 블러 처리 */
+            will-change: transform, opacity; /* 하드웨어 가속 강제 선언 (화면 깜빡임 예방) */
+            animation: tunnelPulse 5s infinite linear var(--d);
+        }
+
+        @keyframes tunnelPulse {
+            0% { transform: scale(0); opacity: 0; }
+            10% { opacity: 1; }
+            60% { opacity: 1; }
+            100% { transform: scale(20); opacity: 0; } /* scale 범위를 줄여 GPU 프레임 드랍 방지 최적화 */
+        }
+
+        /* 다크모드 시 터널 끄기 */
+        body.dark-mode #heart-tunnel {
+            display: none;
+        }
+
+        /* 다크모드 덮어쓰기 장막 */
+        #dark-bg-layer {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: #000000; /* 완전 검은색 */
+            z-index: 1; /* 바디 자체의 배경보다 위, 캔버스(5)보다 아래 */
+            opacity: 0;       
+            pointer-events: none;
+            transition: opacity 1.2s cubic-bezier(0.4, 0, 0.2, 1); 
+        }
+
+        body.dark-mode #dark-bg-layer {
+            opacity: 1; 
+        }
+
+
+
+        canvas {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 5; pointer-events: none; 
+            opacity: 0;
+            animation: canvasFadeIn 2s ease-out forwards;
+        }
+        @keyframes canvasFadeIn {
+            0% { opacity: 0; }
+            100% { opacity: 1; }
+        }
+
+
+
+        .scroll-layout {
+            position: relative;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 8vh 5vw;
+            box-sizing: border-box;
+            z-index: 40; 
+        }
+
+        .main-header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 5vh;
+            opacity: 0;
+            transform: translateY(30px);
+            animation: cardRise 1.2s cubic-bezier(0.2,0.8,0.2,1) forwards;
+            z-index: 50;
+        }
+
+        @keyframes cardRise {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .main-center-logo-scroll {
+            width: clamp(140px, 30vw, 240px); /* 작아진 로고 크기 유지 */
+            filter: drop-shadow(0 5px 10px rgba(255,105,180,0.3));
+        }
+
+        /* ---------------- 세로 스크롤 레이아웃 (작은 사진) ---------------- */
+        :root {
+            --card-w: clamp(180px, 45vw, 280px); /* 사진을 캐러셀 때처럼 아주 작게 유지 */
+        }
+
+        .photo-list {
+            display: flex;
+            flex-direction: column;
+            gap: 40px; /* 세로 카드 간격 */
+            width: 100%;
+            align-items: center;
+            padding-bottom: 5vh;
+        }
+
+        .photo-list .card {
+            display: block;
+            width: var(--card-w); /* 작은 크기로 고정 */
+            background-color: transparent;
+            border-radius: 12px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+            opacity: 0;
+            transform: translateY(40px);
+            animation: cardRise 1.2s cubic-bezier(0.2,0.8,0.2,1) forwards;
+            position: relative;
+        }
+
+        .photo-list .card:nth-child(1) { animation-delay: 0.1s; }
+        .photo-list .card:nth-child(2) { animation-delay: 0.2s; }
+        .photo-list .card:nth-child(3) { animation-delay: 0.3s; }
+        .photo-list .card:nth-child(4) { animation-delay: 0.4s; }
+        .photo-list .card:nth-child(5) { animation-delay: 0.5s; }
+        .photo-list .card:nth-child(6) { animation-delay: 0.6s; }
+        .photo-list .card:nth-child(7) { animation-delay: 0.7s; }
+
+        .photo-list .card img {
+            width: 100%;
+            height: auto;
+            display: block;
+            object-fit: cover;
+            border-radius: inherit;
+        }
+
+        .photo-list .card:hover {
+            transform: translateY(-10px) scale(1.05); /* 마우스 호버 효과 */
+            box-shadow: var(--card-pop-shadow);
+            z-index: 10;
+        }
+
+        /* 하단 돌아가기 버튼 */
+        .bottom-return-btn {
+            position: relative;
+            margin-top: 20px;
+            font-size: clamp(0.9rem, 2vw, 1.2rem);
+            color: inherit;
+            text-decoration: none;
+            border: 1px solid currentColor;
+            padding: 8px 24px;
+            border-radius: 30px;
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            opacity: 0;
+            animation: cardRise 1.2s forwards 0.8s;
+        }
+
+        .bottom-return-btn:hover {
+            transform: scale(1.1) translateY(-3px);
+            font-weight: bold;
+        }
+
+        /* 고정 좌측 로고 영역 */
+        .logo-area {
+            position: fixed; bottom: 4vh; left: 4vw;
+            width: clamp(60px, 10vw, 120px); z-index: 60;
+            opacity: 0; animation: logoFadeIn 1.5s forwards 1.0s;
+            pointer-events: auto;
+        }
+        
+        .logo-area img {
+            width: 100%; height: auto; display: block;
+            background-color: transparent; 
+            filter: var(--logo-drop-shadow); 
+            transition: filter 0.6s;
+        }
+
+        .logo-link {
+            display: block; cursor: pointer;
+            transition: transform 0.3s cubic-bezier(0.2,0.8,0.2,1);
+        }
+        .logo-link:hover {
+            transform: scale(1.05) rotate(-2deg);
+        }
+
+        @keyframes logoFadeIn {
+            to { opacity: 1; }
+        }
+
+
+    </style>
+</head>
+<body>
+    <div id="dark-bg-layer"></div>
+
+    <!-- 하트밈 파동 배경 -->
+    <div id="heart-tunnel">
+        <svg class="tunnel-heart" style="--d: 0s;" viewBox="0 0 100 100"><path d="M 50,85 C 50,85 10,55 10,25 A 20,20 0 0,1 50,20 A 20,20 0 0,1 90,25 C 90,55 50,85 50,85 Z" fill="rgba(255, 120, 150, 0.18)"/></svg>
+        <svg class="tunnel-heart" style="--d: -1s;" viewBox="0 0 100 100"><path d="M 50,85 C 50,85 10,55 10,25 A 20,20 0 0,1 50,20 A 20,20 0 0,1 90,25 C 90,55 50,85 50,85 Z" fill="rgba(255, 120, 150, 0.18)"/></svg>
+        <svg class="tunnel-heart" style="--d: -2s;" viewBox="0 0 100 100"><path d="M 50,85 C 50,85 10,55 10,25 A 20,20 0 0,1 50,20 A 20,20 0 0,1 90,25 C 90,55 50,85 50,85 Z" fill="rgba(255, 120, 150, 0.18)"/></svg>
+        <svg class="tunnel-heart" style="--d: -3s;" viewBox="0 0 100 100"><path d="M 50,85 C 50,85 10,55 10,25 A 20,20 0 0,1 50,20 A 20,20 0 0,1 90,25 C 90,55 50,85 50,85 Z" fill="rgba(255, 120, 150, 0.18)"/></svg>
+        <svg class="tunnel-heart" style="--d: -4s;" viewBox="0 0 100 100"><path d="M 50,85 C 50,85 10,55 10,25 A 20,20 0 0,1 50,20 A 20,20 0 0,1 90,25 C 90,55 50,85 50,85 Z" fill="rgba(255, 120, 150, 0.18)"/></svg>
+    </div>
+
+    <canvas id="particleCanvas"></canvas>
+
+    <!-- 가로 캐러셀 인터랙션을 담은 화면 고정 레이아웃 -->
+    <div class="scroll-layout">
+        
+        <!-- 상단 헤더: 메인 로고 -->
+        <header class="main-header">
+            <a href="index.html">
+                <img src="Twitter header - 2.png" alt="Born To Love Center Logo" class="main-center-logo-scroll">
+            </a>
+        </header>
+
+        <!-- 가로 방향으로 나열되는 캐러셀 카드 리스트 -->
+        <div class="photo-list">
+            <a href="https://www.instagram.com/reel/DRWuz_MkjKm/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo1.png" onerror="this.src='https://images.unsplash.com/photo-1543857778-c4a1a3e0b2eb?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/reel/DRYYZBIEvKT/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo2.png" onerror="this.src='https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DU5S2jfkvdK/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo3.png" onerror="this.src='https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DTaSb9tkrUL/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo4.png" onerror="this.src='https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DTyrmmUEmtL/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo5.png" onerror="this.src='https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DPTyEbXkvV2/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo6.png" onerror="this.src='https://images.unsplash.com/photo-1533738363-b7f9aef128ce?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DWOwcGNksXC/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card">
+                <img src="photo7.png" onerror="this.src='https://images.unsplash.com/photo-1518568814500-bf0f8d125f46?w=800&q=80'">
+            </a>
+        </div>
+
+        <!-- 하단 돌아가기 버튼 -->
+        <a href="index.html" class="bottom-return-btn">← 돌아가기</a>
+    </div>
+
+    <!-- 스크롤 시에도 항상 왼쪽 밑에 고정되는 로고 -->
+    <div class="logo-area">
+        <a href="https://www.instagram.com/borntolove.mag/" target="_blank" class="logo-link">
+            <img src="profile Ver2 (2).png" alt="Profile Logo" onerror="this.src='profile Ver2 (2).jpg'">
+        </a>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('particleCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let particles = [];
+        
+        // --- 화면 가득 채우는 하얀 별빛/눈송이 파티클 설정 ---
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        for (let i = 0; i < 450; i++) { // 입자 개수를 350 -> 450으로 늘려 밀도를 확 높임
+            particles.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: Math.random() * 1.5 + 0.3, // 작고 뚜렷한 입자들
+                vx: (Math.random() - 0.5) * 0.35, // 부드럽고 천천히 움직이도록 속도 조정
+                vy: (Math.random() - 0.5) * 0.35, 
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 0.05
+            });
+        }
+
+        let mouseX = -1000;
+        let mouseY = -1000;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX; mouseY = e.clientY;
+        });
+        document.addEventListener('mouseleave', () => {
+            mouseX = -1000; mouseY = -1000;
+        });
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+
+            particles.forEach(p => {
+                p.x += p.vx + Math.sin(p.angle) * 0.4;
+                p.y += p.vy + Math.cos(p.angle) * 0.2; 
+                p.angle += p.spin;
+
+                let dx = p.x - mouseX;
+                let dy = p.y - mouseY;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                
+                const influenceRadius = 140; 
+                if (dist < influenceRadius && dist > 1) {
+                    let force = (influenceRadius - dist) / influenceRadius;
+                    p.x += (dx / dist) * force * 4.5; 
+                    p.y += (dy / dist) * force * 4.5; 
+                }
+
+                if (p.x < -10) p.x = width + 10;
+                if (p.x > width + 10) p.x = -10;
+                if (p.y < -10) p.y = height + 10;
+                if (p.y > height + 10) p.y = -10;
+
+                ctx.save();
+                
+                // 크기와 회전에 따라 천천히 반짝이는 투명도
+                ctx.globalAlpha = 0.2 + Math.sin(p.angle * 2.5) * 0.5; 
+                if (ctx.globalAlpha < 0) ctx.globalAlpha = 0; // 음수 방지
+                
+                // 순백색(하얀색) 파티클 렌더링
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = "#ffffff";
+                ctx.fill();
+                
+                // 밀도감이 답답하지 않도록 일부 큰 입자에만 스파클(십자) 효과 추가
+                if (p.r > 1.2 && ctx.globalAlpha > 0.4) {
+                    let sparkleSize = p.r * 2.5; 
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.7)"; 
+                    ctx.fillRect(p.x - 0.5, p.y - sparkleSize / 2, 1, sparkleSize); // 세로 선
+                    ctx.fillRect(p.x - sparkleSize / 2, p.y - 0.5, sparkleSize, 1); // 가로 선
+                }
+                
+                ctx.restore();
+            });
+            
+            requestAnimationFrame(render);
+        }
+
+        render();
+    </script>
+</body>
+</html>

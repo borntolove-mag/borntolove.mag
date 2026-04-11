@@ -49,7 +49,7 @@
             text-align: center;
             z-index: 50;
             padding: 2rem;
-            max-width: 600px;
+            max-width: 800px;
             animation: fadeIn 1.5s forwards;
             opacity: 0;
             transform: translateY(20px);
@@ -57,6 +57,17 @@
 
         @keyframes fadeIn {
             to { opacity: 1; transform: translateY(0); }
+        }
+
+        .intro-img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(255, 120, 180, 0.15);
+            margin-bottom: 2rem;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
         }
 
         h1 {
@@ -115,15 +126,7 @@
     </div>
 
     <div class="container">
-        <img src="Twitter header - 2.png" alt="Born To Love" class="logo" onerror="this.style.display='none'">
-        <h1>Born to lOVE</h1>
-        <p>
-            사랑을 다루는 매거진입니다.<br>
-            본투럽이 전하는 메시지는 명확합니다. 사랑은 좋다!<br>
-            미움보다 사랑이, 시기보다 사랑이, 절망보다 사랑이 가득한 세상이 되길 원합니다.<br>
-            여러분이 자신을 사랑 할 수 있도록, 연인과 가족을, 타인과 세상을 사랑할 수 있도록<br>
-            돕는 채널이 되고 싶습니다.
-        </p>
+        <img src="introduce.png" alt="Born To Love Introduce" class="intro-img">
         <a href="index.html" class="back-btn">← 돌아가기</a>
     </div>
 </body>
