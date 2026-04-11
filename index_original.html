@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Card Stack (Dual Theme)</title>
+    <!-- 타자기 느낌의 Courier Prime 폰트 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ====================================================
+           [다크 / 화이트(라이트) 모드] CSS 테마 변수 
+           ==================================================== */
+        :root {
+            /* 기본 세팅: 영롱한 다크모드 */
+            --text-color: #ffffff;
+            --card-border: transparent;
+            --card-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 1px 6px rgba(0,0,0,0.3);
+            --card-hover-spread: 0 20px 45px rgba(0,0,0,0.7), 0 5px 15px rgba(0,0,0,0.4);
+            --card-pop-shadow: 0 40px 70px rgba(0,0,0,0.9), 0 10px 30px rgba(0,0,0,0.6);
+            --logo-drop-shadow: drop-shadow(0 2px 8px rgba(255,255,255,0.1));
+            --text-hover-color: #FF1493;
+            --text-hover-shadow: 0 4px 20px rgba(255,20,147,0.6);
+            /* 검정색 버튼 (다크모드 상태일 때 보여지는 점) */
+            --dot-color: #111111;
+            /* 배경이 까만 상태이므로 점이 간신히 보이도록만 아주 연한 하얀 후광 추가 */
+            --dot-glow: 0 0 10px rgba(255,255,255,0.25);
+        }
+
+        body.light-mode {
+            /* 라이트 모드 전환 시 덮어쓰기! */
+            --text-color: #111111; /* 글씨 검정색으로! */
+            --card-border: transparent;
+            --card-shadow: 0 10px 30px rgba(0,0,0,0.15), 0 1px 4px rgba(0,0,0,0.08); 
+            --card-hover-spread: 0 20px 45px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.08);
+            --card-pop-shadow: 0 40px 70px rgba(0,0,0,0.3), 0 10px 20px rgba(0,0,0,0.15);
+            --logo-drop-shadow: drop-shadow(0 2px 8px rgba(0,0,0,0.15));
+            --text-hover-color: #FF1493; 
+            --text-hover-shadow: 0 4px 15px rgba(255,20,147,0.3);
+            /* 하얀색 버튼 (라이트모드 상태일 때 보여지는 점) */
+            --dot-color: #ffffff;
+            /* 배경이 하얀색이므로 점이 간신히 보이도록 연한 검은 그림자 추가 */
+            --dot-glow: 0 2px 8px rgba(0,0,0,0.3); 
+        }
+
+        /* 1. 기본 베이스 = 다크모드 미드나잇 그라데이션 */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #050505, #140A1E, #0A1118, #17050A, #050505);
+            background-size: 400% 400%;
+            animation: bgGlow 15s ease-in-out infinite; 
+            color: var(--text-color);
+            transition: color 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); 
+            font-family: 'Courier Prime', monospace;
+            overflow: hidden; 
+        }
+
+        /* 요청하신 완전하게 "하얀 배경"을 교차 페이드로 덮어주는 가짜 배경막 */
+        body::after {
+            content: '';
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: #ffffff; /* 순백색의 깨끗한 하얀 배경 */
+            z-index: -1;      
+            opacity: 0;       
+            pointer-events: none;
+            transition: opacity 1.2s cubic-bezier(0.4, 0, 0.2, 1); 
+        }
+
+        /* 버튼을 누르면 이 하얀 장막이 부드럽게 씌워집니다 */
+        body.light-mode::after {
+            opacity: 1; 
+        }
+
+        @keyframes bgGlow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 첫 시작 오프닝 피치블랙 커튼 */
+        body::before {
+            content: '';
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #000000;
+            z-index: 9999; pointer-events: none; 
+            animation: blackFadeOut 2s ease-in-out forwards 0.3s;
+        }
+        @keyframes blackFadeOut {
+            0% { opacity: 1; }
+            100% { opacity: 0; visibility: hidden; }
+        }
+
+        canvas {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 5; pointer-events: none; 
+            opacity: 0;
+            animation: canvasFadeIn 3s ease-out forwards 2.6s;
+        }
+        @keyframes canvasFadeIn {
+            0% { opacity: 0; }
+            100% { opacity: 1; }
+        }
+
+        .content-layout {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            padding: 5vh 5vw; box-sizing: border-box;
+        }
+
+        /* ---------------- 애플 스타일 스택 ---------------- */
+        .photo-wrapper {
+            position: relative;
+            width: clamp(230px, 30vw, 400px);
+            aspect-ratio: 4 / 5; 
+            z-index: 50; 
+            perspective: 1500px;
+            opacity: 0;
+            transform: translateY(120px) scale(0.85);
+            animation: cinematicRise 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.8s;
+        }
+
+        @keyframes cinematicRise {
+            0% { opacity: 0; transform: translateY(120px) scale(0.85); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .photo-wrapper .card {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: block; 
+            border-radius: 18px; 
+            border: none;
+            box-shadow: var(--card-shadow);
+            background-color: transparent; 
+            transition: all 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+            transform-origin: center bottom; 
+            z-index: var(--i);
+            transform: translateY(calc((6 - var(--i)) * 8px)) scale(calc(1 - (6 - var(--i)) * 0.035));
+        }
+
+        .photo-wrapper .card img {
+            width: 100%; height: 100%; display: block;
+            object-fit: cover; border-radius: inherit; 
+        }
+
+        .photo-wrapper:hover .card {
+            transform: translateX(calc((var(--i) - 3) * clamp(20px, 5.5vw, 65px))) rotate(calc((var(--i) - 3) * 6deg)) translateY(calc(abs(var(--i) - 3) * 12px)) scale(1);
+            box-shadow: var(--card-hover-spread);
+        }
+
+        .photo-wrapper .card:hover {
+            transform: translateX(calc((var(--i) - 3) * clamp(20px, 5.5vw, 65px))) translateY(-40px) rotate(0deg) scale(1.15) !important; 
+            z-index: 999 !important; 
+            box-shadow: var(--card-pop-shadow);
+            cursor: pointer;
+        }
+
+        /* ---------------- 반응형 타이포그래피 태그 ---------------- */
+        .tag {
+            position: absolute;
+            white-space: nowrap;
+            pointer-events: auto; 
+        }
+
+        .tag span {
+            display: inline-block;
+            transition: transform 0.3s cubic-bezier(0.2,0.8,0.2,1), color 0.3s, text-shadow 0.3s;
+            cursor: pointer; 
+            padding: 8px; 
+        }
+        
+        .tag span:hover {
+            transform: scale(1.25) translateY(-5px) rotate(-3deg);
+            color: var(--text-hover-color); 
+            text-shadow: var(--text-hover-shadow); 
+        }
+
+        .tag span:active {
+            transform: scale(0.95); 
+            transition: transform 0.1s;
+        }
+
+        @keyframes cinematicText {
+            0% { opacity: 0; filter: blur(12px); }
+            100% { opacity: 1; filter: blur(0px); }
+        }
+
+        .tag.zine       { top: -14vh; left: -10vw; font-size: clamp(1rem, 4vw, 1.8rem); font-weight: 700; letter-spacing: -1px; opacity: 0; animation: cinematicText 1.5s forwards 1.7s; }
+        .tag.make-zines { top: 30%; right: 150%; transform: translateY(-50%); font-size: clamp(0.85rem, 2vw, 1.3rem); opacity: 0; animation: cinematicText 1.5s forwards 1.9s; }
+        .tag.listen     { top: 65%; left: 150%; transform: translateY(-50%); font-size: clamp(0.85rem, 2vw, 1.3rem); opacity: 0; animation: cinematicText 1.5s forwards 2.1s; }
+        .tag.friends    { top: 115%; left: 15%; font-size: clamp(0.85rem, 2vw, 1.3rem); opacity: 0; animation: cinematicText 1.5s forwards 2.3s; }
+
+        /* 좌측 로고 영역 */
+        .logo-area {
+            position: absolute; bottom: 4vh; left: 4vw;
+            width: clamp(150px, 20vw, 250px); z-index: 20;
+            opacity: 0; animation: cinematicText 1.5s forwards 2.6s;
+        }
+        
+        .logo-area img {
+            width: 100%; height: auto; display: block;
+            background-color: transparent; 
+            filter: var(--logo-drop-shadow); 
+            transition: filter 0.6s;
+        }
+
+        .logo-link {
+            display: block; cursor: pointer;
+            transition: transform 0.3s cubic-bezier(0.2,0.8,0.2,1);
+        }
+        .logo-link:hover {
+            transform: scale(1.05) rotate(-2deg);
+        }
+
+        /* ---------------- 우측 하단 토글 및 정보 영역 ---------------- */
+        .info-area {
+            position: absolute; bottom: 4vh; right: 4vw;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 4px; /* 조금 더 촘촘하게 */
+            font-size: clamp(0.8rem, 1.5vw, 1.2rem); z-index: 20;
+            opacity: 0; animation: cinematicText 1.5s forwards 2.7s;
+        }
+
+        /* 테마 변경 스위치 및 인스타 로고를 가로로 함께 배치할 컨테이너 */
+        .tools-row {
+            display: flex; gap: 14px; align-items: center; justify-content: flex-end;
+            margin-top: 2px;
+        }
+
+        /* 완전히 통합된 하나의 토글 점! 스트로크(선)를 제거하고 은은한 그림자만 줬음 */
+        .theme-dot {
+            width: 22px; height: 22px; border-radius: 50%;
+            cursor: pointer;
+            border: none; /* 요청하신 대로 선 제거 */
+            background-color: var(--dot-color);
+            box-shadow: var(--dot-glow);
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.5s, box-shadow 0.5s;
+        }
+        
+        .theme-dot:hover {
+            transform: scale(1.3);
+        }
+        .theme-dot:active {
+            transform: scale(0.8);
+            transition: transform 0.1s;
+        }
+
+        .insta-link {
+            color: var(--text-color); 
+            display: inline-flex; align-items: center; justify-content: center;
+            transition: transform 0.3s, color 0.3s, filter 0.3s;
+        }
+        .insta-link:hover {
+            transform: scale(1.2); 
+            color: var(--text-hover-color); 
+            filter: drop-shadow(var(--text-hover-shadow));
+        }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="particleCanvas"></canvas>
+
+    <div class="content-layout">
+        <div class="photo-wrapper apple-stack">
+            <a href="https://www.instagram.com/reel/DRWuz_MkjKm/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 0;">
+                <img src="photo1.png" onerror="this.src='https://images.unsplash.com/photo-1543857778-c4a1a3e0b2eb?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/reel/DRYYZBIEvKT/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 1;">
+                <img src="photo2.png" onerror="this.src='https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DU5S2jfkvdK/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 2;">
+                <img src="photo3.png" onerror="this.src='https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DTaSb9tkrUL/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 3;">
+                <img src="photo4.png" onerror="this.src='https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DTyrmmUEmtL/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 4;">
+                <img src="photo5.png" onerror="this.src='https://images.unsplash.com/photo-1517404215738-15263e9f9178?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DPTyEbXkvV2/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 5;">
+                <img src="photo6.png" onerror="this.src='https://images.unsplash.com/photo-1533738363-b7f9aef128ce?w=800&q=80'">
+            </a>
+            <a href="https://www.instagram.com/p/DWOwcGNksXC/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" class="card" style="--i: 6;">
+                <img src="photo7.png" onerror="this.src='https://images.unsplash.com/photo-1518568814500-bf0f8d125f46?w=800&q=80'">
+            </a>
+            
+            <div class="tag zine"><span><img src="Twitter header - 2.png" alt="Born to Love Logo 2" style="width: clamp(150px, 18vw, 240px); display: block;"></span></div>
+            <div class="tag make-zines"><span>make love</span></div>
+            <div class="tag listen"><span>Love is good</span></div>
+            <div class="tag friends"><span>lovelovelove</span></div>
+        </div>
+
+        <div class="logo-area">
+            <a href="https://www.instagram.com/borntolove.mag/" target="_blank" class="logo-link">
+                <img src="profile Ver2 (2).png" alt="Profile Logo" onerror="this.src='profile Ver2 (2).jpg'">
+            </a>
+        </div>
+
+        <div class="info-area">
+            <div>born to lOVE</div>
+            <div class="tools-row">
+                <!-- 새롭게 요청받은 "인스타그램 로고 옆의 하나의 점" 스위치 -->
+                <div class="theme-dot" title="Toggle Theme" onclick="toggleTheme()"></div>
+                
+                <a href="https://www.instagram.com/borntolove.mag/" target="_blank" class="insta-link">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('particleCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let particles = [];
+        
+        // --- 2가지 모드별 파티클 색상 ---
+        const darkNeonColors = [
+            '#FFFFFF', '#00FFFF', '#FF00FF', '#FFD700', 
+            '#39FF14', '#FF3131', '#9D00FF', '#00FF00', '#FF1493', '#FFA07A', '#00BFFF'
+        ];
+        
+        // 맑은 하얀 바탕에서 또렷하게 튀는 고대비 색상
+        const lightContrastColors = [
+            '#111111', '#0A26B5', '#00FFFF', 
+            '#FFEE00', '#2EAE50', '#8B2189', '#41BCDA', '#D1005A', '#FF35A5'
+        ];
+
+        let currentThemeColors = darkNeonColors;
+        // 최초 상태는 다크모드
+        let isLightMode = false;
+
+        // 버튼(하나의 점) 클릭 시 호출되는 통합 테마 스위치 함수!
+        function toggleTheme() {
+            isLightMode = !isLightMode;
+            if (isLightMode) {
+                // 토글 ON = 라이트(화이트) 모드 
+                document.body.classList.add('light-mode');
+                currentThemeColors = lightContrastColors;
+            } else {
+                // 토글 OFF = 다크 모드
+                document.body.classList.remove('light-mode');
+                currentThemeColors = darkNeonColors;
+            }
+            
+            // 파티클 색상 실시간 환승
+            particles.forEach(p => {
+                p.color = currentThemeColors[Math.floor(Math.random() * currentThemeColors.length)];
+            });
+        }
+
+        // 기존 캔버스 리사이징 및 파티클 엔진
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        for (let i = 0; i < 350; i++) { 
+            particles.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: Math.random() * 2 + 1,
+                color: currentThemeColors[Math.floor(Math.random() * currentThemeColors.length)],
+                vx: (Math.random() - 0.5) * 0.6, 
+                vy: (Math.random() - 0.5) * 0.6, 
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 0.05
+            });
+        }
+
+        let mouseX = -1000;
+        let mouseY = -1000;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX; mouseY = e.clientY;
+        });
+        document.addEventListener('mouseleave', () => {
+            mouseX = -1000; mouseY = -1000;
+        });
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+
+            particles.forEach(p => {
+                p.x += p.vx + Math.sin(p.angle) * 0.4;
+                p.y += p.vy + Math.cos(p.angle) * 0.2; 
+                p.angle += p.spin;
+
+                let dx = p.x - mouseX;
+                let dy = p.y - mouseY;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                
+                const influenceRadius = 140; 
+                if (dist < influenceRadius && dist > 1) {
+                    let force = (influenceRadius - dist) / influenceRadius;
+                    p.x += (dx / dist) * force * 4.5; 
+                    p.y += (dy / dist) * force * 4.5; 
+                }
+
+                if (p.x < -10) p.x = width + 10;
+                if (p.x > width + 10) p.x = -10;
+                if (p.y < -10) p.y = height + 10;
+                if (p.y > height + 10) p.y = -10;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+            });
+            
+            requestAnimationFrame(render);
+        }
+
+        render();
+    </script>
+</body>
+</html>
